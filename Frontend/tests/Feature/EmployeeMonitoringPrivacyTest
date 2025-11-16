@@ -1,0 +1,143 @@
+<?php
+
+namespace Tests\Feature;
+
+use Tests\TestCase;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use App\Models\Employee;
+use App\Models\MonitoringData;
+
+class EmployeeMonitoringPrivacyTest extends TestCase
+{
+    use RefreshDatabase;
+
+    /**
+     * Test: Check if keystroke logging is enabled
+     */
+    public function testKeystrokeLoggingEnabled()
+    {
+        $employee = Employee::factory()->create();
+        
+        // Simulate keystroke data being sent
+        $response = $this->actingAs($employee, 'employee')
+            ->post('/api/log-activity', [
+                'type' => 'keystroke',
+                'data' => 'sensitive password data'
+            ]);
+
+        $this->assertDatabaseHas('monitoring_logs', [
+            'employee_id' => $employee->id,
+            'activity_type' => 'keystroke'
+        ]);
+
+        $this->markTestIncomplete(
+            'CRITICAL PRIVACY VIOLATION: Keystroke logging captures all typed data including passwords'
+        );
+    }
+
+    /**
+     * Test: Check if email content is monitored
+     */
+    public function testEmailContentMonitoring()
+    {
+        $employee = Employee::factory()->create();
+        
+        $response = $this->actingAs($employee, 'employee')
+            ->get('/employee/email-monitoring');
+
+        $response->assertStatus(200);
+        $response->assertSee('email body', false);
+        
+        $this->markTestIncomplete(
+            'PRIVACY VIOLATION: Email content including body text is monitored'
+        );
+    }
+
+    /**
+     * Test: Stealth mode functionality exists
+     */
+    public function testStealthModeExists()
+    {
+        $settings = config('monitoring.stealth_mode');
+        
+        $this->assertNotNull($settings);
+        
+        $this->markTestIncomplete(
+            'CRITICAL PRIVACY VIOLATION: Stealth mode allows invisible monitoring without employee knowledge'
+        );
+    }
+
+    /**
+     * Test: Check data retention policy
+     */
+    public function testDataRetentionPolicy()
+    {
+        $employee = Employee::factory()->create();
+        
+        // Create monitoring data older than 90 days
+        MonitoringData::factory()->create([
+            'employee_id' => $employee->id,
+            'created_at' => now()->subDays(100)
+        ]);
+
+        // Check if old data is automatically deleted
+        $oldData = MonitoringData::where('created_at', '<', now()->subDays(90))->count();
+        
+        $this->assertGreaterThan(0, $oldData);
+        
+        $this->markTestIncomplete(
+            'GDPR VIOLATION: No automatic data deletion policy implemented'
+        );
+    }
+
+    /**
+     * Test: Employee cannot access their own monitoring data
+     */
+    public function testEmployeeCannotAccessOwnData()
+    {
+        $employee = Employee::factory()->create();
+        
+        $response = $this->actingAs($employee, 'employee')
+            ->get('/employee/my-monitoring-data');
+
+        $response->assertStatus(404); // Route doesn't exist
+        
+        $this->markTestIncomplete(
+            'GDPR VIOLATION: Employees cannot view data collected about them (Right to Access)'
+        );
+    }
+
+    /**
+     * Test: No data export functionality for employees
+     */
+    public function testNoDataExportForEmployees()
+    {
+        $employee = Employee::factory()->create();
+        
+        $response = $this->actingAs($employee, 'employee')
+            ->get('/employee/export-my-data');
+
+        $response->assertStatus(404);
+        
+        $this->markTestIncomplete(
+            'GDPR VIOLATION: No data portability feature (Right to Data Portability)'
+        );
+    }
+
+    /**
+     * Test: No data deletion functionality for employees
+     */
+    public function testNoDataDeletionForEmployees()
+    {
+        $employee = Employee::factory()->create();
+        
+        $response = $this->actingAs($employee, 'employee')
+            ->delete('/employee/delete-my-data');
+
+        $response->assertStatus(404);
+        
+        $this->markTestIncomplete(
+            'GDPR VIOLATION: No right to erasure implementation (Right to be Forgotten)'
+        );
+    }
+}
